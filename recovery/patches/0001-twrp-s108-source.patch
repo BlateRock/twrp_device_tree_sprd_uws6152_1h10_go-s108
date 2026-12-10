@@ -1,0 +1,68 @@
+diff --git a/data.cpp b/data.cpp
+index bc31a650..878ab9e4 100755
+--- a/data.cpp
++++ b/data.cpp
+@@ -762,7 +762,7 @@ void DataManager::SetDefaultValues()
+ 	mData.SetValue("tw_wipe_dalvik", "0");
+ 	mData.SetValue(TW_ZIP_INDEX, "0");
+ 	mData.SetValue(TW_ZIP_QUEUE_COUNT, "0");
+-	mData.SetValue(TW_FILENAME, "/sdcard");
++	mData.SetValue(TW_FILENAME, "/data");
+ 	mData.SetValue(TW_SIMULATE_ACTIONS, "0");
+ 	mData.SetValue(TW_SIMULATE_FAIL, "0");
+ 	mData.SetValue(TW_IS_ENCRYPTED, "0");
+diff --git a/gui/action.cpp b/gui/action.cpp
+index f52b9994..8d48159f 100755
+--- a/gui/action.cpp
++++ b/gui/action.cpp
+@@ -673,8 +673,16 @@ int GUIAction::copylog(std::string arg __unused)
+ 
+ 		DataManager::GetValue("tw_include_kernel_log", copy_kernel_log);
+ 		DataManager::GetValue("tw_include_logcat", copy_logcat);
+-		PartitionManager.Mount_Current_Storage(true);
+-		curr_storage = DataManager::GetCurrentStoragePath();
++		// 导出到 /data 根（避开加密的 /data/media 模拟存储）；子目录名取 tw_recovery_folder
++		PartitionManager.Mount_By_Path("/data", true);
++		curr_storage = "/data";
++		string log_folder = DataManager::GetStrValue(TW_RECOVERY_FOLDER_VAR);
++		if (!log_folder.empty() && log_folder != "/") {
++			if (log_folder[0] != '/')
++				log_folder = "/" + log_folder;
++			curr_storage += log_folder;
++		}
++		TWFunc::Create_Dir_Recursive(curr_storage);
+ 		dst = curr_storage + "/recovery.log";
+ 		TWFunc::copy_file("/tmp/recovery.log", dst.c_str(), 0755);
+ 		tw_set_default_metadata(dst.c_str());
+diff --git a/gui/theme/common/watch.xml b/gui/theme/common/watch.xml
+index 36843561..eb822e4a 100755
+--- a/gui/theme/common/watch.xml
++++ b/gui/theme/common/watch.xml
+@@ -56,6 +56,12 @@
+ 			<image resource="main_button_half_height"/>
+ 		</style>
+ 
++		<style name="main_button_half_width_low">
++			<highlight color="%highlight_color%"/>
++			<font resource="font_m" color="%text_button_color%"/>
++			<image resource="main_button_half_height"/>
++		</style>
++
+ 		<style name="main_button_half_height_full_width">
+ 			<highlight color="%highlight_color%"/>
+ 			<font resource="font_m" color="%text_button_color%"/>
+diff --git a/gui/theme/watch_mdpi/ui.xml b/gui/theme/watch_mdpi/ui.xml
+index ed7ac825..ebdb8b5d 100644
+--- a/gui/theme/watch_mdpi/ui.xml
++++ b/gui/theme/watch_mdpi/ui.xml
+@@ -167,8 +167,8 @@
+ 		<variable name="fastscroll_recth" value="18"/>
+ 		<variable name="slidervalue_lineh" value="4"/>
+ 		<variable name="slidervalue_padding" value="0"/>
+-		<variable name="slidervalue_sliderw" value="70"/>
+-		<variable name="slidervalue_sliderh" value="72"/>
++		<variable name="slidervalue_sliderw" value="39"/>
++		<variable name="slidervalue_sliderh" value="40"/>
+ 		<variable name="slideout_height" value="232"/>
+ 		<variable name="slideout_bg_height" value="248"/>
+ 		<variable name="input_height" value="16"/>

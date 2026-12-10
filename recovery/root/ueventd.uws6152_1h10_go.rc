@@ -84,10 +84,17 @@
 /sys/devices/virtual/input/input*   delay      0660  system   input
 /sys/devices/virtual/input/input*   chip_info      0660  system   input
 /dev/ltr_558als      0660  system   input
-/sys/class/xr-gsensor/device/gsensor      0660  system   input
-/sys/class/xr-gsensor/device/delay_acc      0660  system   input
-/sys/class/xr-pls/device/als      0660  system   input
-/sys/class/xr-pls/device/proximity      0660  system   input
+# Stock 87-90 wrote these four as one path plus three fields, e.g.
+#   /sys/class/xr-gsensor/device/gsensor      0660  system   input
+# and ueventd rejected every one of them before storing anything -- measured on
+# the device: "/ueventd.uws6152_1h10_go.rc: 87..90: /sys/ lines must have 5
+# entries" (system/core/init/ueventd_parser.cpp:31, and devices.cpp:146 shows the
+# 5th field is joined as path + "/" + attribute). Split the same way as the
+# input* lines above, so the rule now actually matches /sys/class/xr-*/device.
+/sys/class/xr-gsensor/device   gsensor      0660  system   input
+/sys/class/xr-gsensor/device   delay_acc   0660  system   input
+/sys/class/xr-pls/device       als         0660  system   input
+/sys/class/xr-pls/device       proximity   0660  system   input
 
 /sys/devices/platform/soc/soc:aon/32100000.spi/spi_master/spi4/spi4.0/sc27xx-bltc/leds/sc27xx:red hw_pattern 0660 system system
 /sys/devices/platform/soc/soc:aon/32100000.spi/spi_master/spi4/spi4.0/sc27xx-bltc/leds/sc27xx:green hw_pattern 0660 system system

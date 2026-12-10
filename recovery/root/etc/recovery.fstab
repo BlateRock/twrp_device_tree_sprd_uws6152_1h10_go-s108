@@ -1,40 +1,42 @@
-/dev/block/mmcblk0boot0                                                        /spl                emmc    defaults    defaults
-/dev/block/mmcblk0boot1                                                        /spl_bk             emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/uboot                 /uboot              emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/uboot_bak             /uboot_bak          emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/sml                   /sml                emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/sml_bak               /sml_bak            emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/trustos               /tos                emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/trustos_bak           /tos_bak            emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/vbmeta                /vbmeta             emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/vbmeta_bak            /vbmeta_bak         emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/dtb                   /dtb                emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/dtbo                  /dtbo               emmc    defaults    defaults
+# XTQ-S108 (uws6152_1h10_go) recovery.fstab
+/data                f2fs     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/userdata  flags=display="Data";storage;settingsstorage;wipeingui;fileencryption=aes-256-xts:aes-256-cts
+/cache               ext4     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/cache     flags=display="Cache";wipeingui
+/vendor              ext4     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/vendor    flags=display="Vendor";backup
+/product             ext4     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/product   flags=display="Product";backup
+/                    ext4     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/system     flags=display="System";backup
 
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_ldsp                /ltedsp             emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_gdsp                /ltegdsp            emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_cdsp                /ltecdsp            emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_agdsp               /lteagdsp           emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_modem               /ltemodem           emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_deltanv             /ltedeltanv         emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_fixnv1              /ltefixnv1          emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_fixnv2              /ltefixnv2          emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_runtimenv1          /lteruntimenv1      emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_runtimenv2          /lteruntimenv2      emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/wcnmodem              /wcnmodem           emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/gnssmodem             /gnssmodem          emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/pm_sys                /pmsys              emmc    defaults    defaults
 
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/misc                  /misc               emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/boot                  /boot               emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/recovery              /recovery           emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/persist               /persist            emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/logo                  /logo               emmc    defaults    defaults
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/fbootlogo             /fbootlogo          emmc    defaults    defaults
+/misc                emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/misc        flags=display="Misc"
+/boot                emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/boot        flags=display="Boot";backup
+/recovery            emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/recovery    flags=display="Recovery";backup
+/persist             emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/persist     flags=display="Persist";backup
+/prodnv              emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/prodnv      flags=display="Prod NV";backup
 
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/system                /system_root        ext4    ro,barrier=1    wait
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/vendor                /vendor             ext4    ro,barrier=1    wait
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/product               /product            ext4    ro,barrier=1    wait
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/userdata              /data               f2fs    noatime,nosuid,nodev,discard,inline_xattr,inline_data    wait,check,fileencryption=aes-256-xts
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/cache                 /cache              ext4    noatime,nosuid,nodev,nomblk_io_submit,noauto_da_alloc    wait,check
-/dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/prodnv                /mnt/vendor         ext4    noatime,nosuid,nodev,nomblk_io_submit,noauto_da_alloc     wait,check
+/spl                 emmc     /dev/block/mmcblk0boot0                                             flags=display="SPL";backup
+/spl_bk              emmc     /dev/block/mmcblk0boot1                                             flags=display="SPL backup";backup
+/uboot               emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/uboot      flags=display="U-Boot";backup
+/uboot_bak           emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/uboot_bak  flags=display="U-Boot backup";backup
+/sml                 emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/sml        flags=display="SML";backup
+/sml_bk              emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/sml_bak     flags=display="SML backup";backup
+/tos                 emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/trustos    flags=display="Trusty OS";backup
+/tos_bak             emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/trustos_bak flags=display="Trusty OS backup";backup
+/vbmeta              emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/vbmeta     flags=display="vbmeta";backup
+/vbmeta_bak          emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/vbmeta_bak flags=display="vbmeta backup";backup
+/dtb                 emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/dtb        flags=display="DTB";backup
+/dtbo                emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/dtbo       flags=display="DTBO";backup
+/logo                emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/logo       flags=display="Logo";backup
+/fbootlogo           emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/fbootlogo   flags=display="Factory logo";backup
+
+/ltemodem            emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_modem      flags=display="LTE modem";backup
+/ltedsp              emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_ldsp       flags=display="LTE ldsp";backup
+/ltegdsp             emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_gdsp       flags=display="LTE gdsp";backup
+/ltecdsp             emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_cdsp       flags=display="LTE cdsp";backup
+/lteagdsp            emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_agdsp      flags=display="LTE agdsp";backup
+/ltedeltanv          emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_deltanv    flags=display="LTE deltanv";backup
+/ltefixnv1           emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_fixnv1     flags=display="LTE fixnv1";backup
+/ltefixnv2           emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_fixnv2     flags=display="LTE fixnv2";backup
+/lteruntimenv1       emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_runtimenv1 flags=display="LTE runtimenv1";backup
+/lteruntimenv2       emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/l_runtimenv2 flags=display="LTE runtimenv2";backup
+/wcnmodem            emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/wcnmodem     flags=display="WCN modem";backup
+/gnssmodem           emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/gnssmodem    flags=display="GNSS modem";backup
+/pmsys               emmc     /dev/block/platform/soc/soc:ap-apb/71400000.sdio/by-name/pm_sys       flags=display="PM syslog";backup

@@ -1,151 +1,212 @@
-on early-init
-    # Create mount-point for ConfigFS USB gadgets
-    mkdir /config
-    mount configfs none /config
+# USB gadget for recovery, on the Unisoc UWS6152 (ums312) + musb-hdrc.
+#
+# This file exists because TWRP's ramdisk init.rc imports it by name
+# (bootable/recovery/etc/init.rc:5, "import /init.recovery.usb.rc"). With
+# BoardConfig's TW_EXCLUDE_DEFAULT_USB_INIT := true the copy that ships inside
+# TWRP is not installed, so without this file init logs one error at parse time:
+#   Could not import file '/init.recovery.usb.rc'  (system/core/init/import_parser.cpp:48-51)
+# which is harmless but misleading, and this is the file the vendor layout uses
+# too (the S100 reference tree puts its gadget here as well). Everything
+# board-specific stays in init.recovery.uws6152_1h10_go.rc.
+#
+# Where each line comes from. Stock recovery's own init.rc
+# (SPRD-Backup-recovery/recovery/ramdisk/init.rc) is the source; line numbers
+# below are stock's. Nothing here is invented, and the deviations are listed at
+# the end.
+#   76-93   configfs mount, g1, IDs 0x1782:0x4d00, strings, b.1 config,
+#           MaxPower 120, ffs.adb + the functionfs mount
+#   96      mtp.gs0
+#   169     setprop sys.usb.configfs 1  (in stock's "on boot")
+#   266-289 the bind block, gated on configfs=1 AND sys.usb.ffs.ready=1
+#   179-180 "on adb_enable: setprop sys.usb.config adb,vser,gser"
+#   298-300 "on property:ro.bootmode=recovery: trigger adb_enable"
+#
+# What is deliberately not carried over:
+#   * vser.gs7 and the eight gser.gsN (stock 99-110, 112-114, 284-285). Stock
+#     binds vser + gser.gs0 into the recovery config for the SPRD diag/download
+#     ports; a PC that wants those wants ResearchDownload, not TWRP, and every
+#     extra function is one more interface the host has to accept. So the
+#     configs below bind adb, and mtp+adb, and nothing else.
+#   * ptp/rndis/accessory/audio_source/midi/mass_storage (stock 97-102).
+#     mass_storage is left out on purpose even though TWRP's "USB Storage"
+#     toggle writes sys.usb.config=mass_storage,adb (partitionmanager.cpp:2069):
+#     binding a LUN would hand the whole eMMC to the host while recovery is
+#     running. No trigger for that value means the toggle leaves the adb gadget
+#     bound and does nothing else.
+#   * the legacy android0 path entirely. It is dead on this kernel: every write
+#     to /sys/class/android_usb/android0/* failed with EACCES on the first
+#     bring-up boot, both before set_permissive (dmesg 2.128s) and after
+#     (dmesg 4.647s, when TWRP started MTP), so the attributes themselves are
+#     read-only, not blocked by policy. TWRP's own android0 writes in
+#     partitionmanager.cpp:2512-2515 therefore only log
+#     "Cannot find file /sys/class/android_usb/android0/idVendor" (recovery.log)
+#     and are harmless; the IDs are written through configfs instead.
+#   * the reference tree's
+#         symlink /config/usb_gadget/g1/idVendor /sys/class/android_usb/android0/idVendor
+#     sysfs does not allow creating entries in a device directory, so that line
+#     cannot work; not copied.
+#
+# Deviations from stock, each one deliberate:
+#   ${ro.serialno} where stock writes $ro.serialno (81) -- same property, the
+#       braced form is unambiguous in init's expansion rules.
+#   Quoted strings for the two free-text writes. Stock 82-83 is
+#         write .../strings/0x409/product Unisoc Phone
+#       and init's builtin table allows exactly two arguments for `write`
+#       (system/core/init/builtins.cpp, {"write",{2,2,...}}), so the stock line
+#       is rejected before it runs -- the first bring-up boot inherited that
+#       error: "...: 35: write requires 2 arguments". The tokenizer treats " as
+#       an ordinary character, so quoting is also the only way to get a value
+#       with a space through.
+#   sys.usb.controller is set here. Stock never sets it in init.rc; on the stock
+#       ramdisk it comes from default.prop line 42, which TWRP overwrites, and
+#       without it the UDC write binds nothing. Value is the name the kernel
+#       registered -- confirmed on hardware, first-boot property dump has
+#       "sys.usb.controller=musb-hdrc.0.auto" and dmesg shows
+#       "musb-sprd 5fff0000.usb: Registering platform device 'musb-hdrc.0.auto'".
+#   Configuration names "adb"/"mtp_adb" instead of stock's "Conf 1"/"vser"/
+#       "adb_vser_gser" (86, 112, 270). Free text, only shows in the descriptor.
+#   sys.usb.config=adb instead of stock's adb,vser,gser, since no vser/gser
+#       function is created above. This is the line that was missing on the
+#       first bring-up boot: TWRP only writes sys.usb.config when the user
+#       toggles MTP or USB storage, so no trigger ever fired from init and the
+#       gadget that came up was whatever the kernel attached by itself.
+#   write UDC "none" at the top of each bind block, which AOSP leaves to the
+#       "none" trigger. configfs refuses both ID writes and f-link changes while
+#       a gadget is bound, so unbinding first makes the relink deterministic;
+#       worst case it is one failed command on an already-unbound gadget.
+#   The bind blocks are gated on sys.usb.ffs.ready (stock 266 does the same),
+#       because f_fs has no descriptors until adbd writes them:
+#       system/core/adb/daemon/usb.cpp:300 sets sys.usb.ffs.ready=1 right after
+#       the descriptor+string writes, and binding before that gives the config
+#       no descriptors to expose. Dropping the gate -- as the reference tree
+#       does, where "start adbd" and the UDC write sit in one block -- would let
+#       init try to bind a functionfs function whose descriptors are not there
+#       yet, since init forks adbd and moves on.
+#   The "none" trigger does not carry stock's "stop adbd" + the ffs.ready=0 that
+#       AOSP pairs with it. They were taken out to hand the mtp,adb bind TWRP's
+#       single 800 ms window; the fourth flash showed the bind was already winning
+#       that window and MTP still failed, so this is not a MTP fix. It stays
+#       because killing adbd on every MTP toggle would drop the ADB session the
+#       logs are pulled with.
 
-    # Add standard gadget entries
+on init
+    # stock 76-93.
+    mount configfs none /config
     mkdir /config/usb_gadget/g1 0770 shell shell
+    write /config/usb_gadget/g1/idVendor 0x1782
+    write /config/usb_gadget/g1/idProduct 0x4d00
     mkdir /config/usb_gadget/g1/strings/0x409 0770 shell shell
     write /config/usb_gadget/g1/strings/0x409/serialnumber ${ro.serialno}
-    write /config/usb_gadget/g1/strings/0x409/manufacturer ${ro.product.manufacturer}
-    write /config/usb_gadget/g1/strings/0x409/product ${ro.product.model}
+    write /config/usb_gadget/g1/strings/0x409/manufacturer "Unisoc"
+    write /config/usb_gadget/g1/strings/0x409/product "Unisoc Phone"
     mkdir /config/usb_gadget/g1/configs/b.1 0770 shell shell
     mkdir /config/usb_gadget/g1/configs/b.1/strings/0x409 0770 shell shell
     write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "Conf 1"
-    write /config/usb_gadget/g1/configs/b.1/MaxPower 500
-    write /config/usb_gadget/g1/configs/b.1/bmAttributes 0xc0
-
-    # Create adb+ffs gadget function
+    write /config/usb_gadget/g1/configs/b.1/MaxPower 120
     mkdir /config/usb_gadget/g1/functions/ffs.adb 0770 shell shell
     mkdir /dev/usb-ffs 0770 shell shell
     mkdir /dev/usb-ffs/adb 0770 shell shell
     mount functionfs adb /dev/usb-ffs/adb uid=2000,gid=2000
 
-    # Create MTP and PTP functions
+    # stock 96. /dev/mtp_usb is created by f_mtp only when the function is
+    # *bound*, i.e. linked into configs/b.1 -- which is what the mtp,adb trigger
+    # does. The first bring-up build had no such trigger, so TWRP's MTP server
+    # died on ENOENT (recovery.log:891 "E:[MTP] could not open MTP driver,
+    # errno: 2").
+    #
+    # Which library that message comes from is worth pinning down, because it
+    # decides what this function has to be: PLATFORM_SDK_VERSION is 28 here, so
+    # bootable/recovery/Android.mk:235-242 links libtwrpmtp-ffs (the built
+    # ramdisk has sbin/libtwrpmtp-ffs.so and no legacy copy), and
+    # mtp/ffs/mtp_MtpServer.cpp:75-83 tries /dev/usb-ffs/mtp/ep0 first and only
+    # else opens "/dev/mtp_usb" (TW_MTP_DEVICE replaces that fallback string,
+    # mtp/ffs/Android.mk:63-64). Nothing in this tree mounts functionfs for mtp,
+    # so access(FFS_MTP_EP0) fails and the /dev/mtp_usb fallback is the live
+    # path -- which is exactly the one that needs mtp.gs0 bound below. f_mtp is
+    # in this kernel: the Image carries the strings "mtp_usb" and
+    # "mtp_ctrlrequest".
     mkdir /config/usb_gadget/g1/functions/mtp.gs0 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/ptp.gs1 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/rndis.gs4 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/vser.gs7 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/accessory.gs2 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/audio_source.gs3 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/midi.gs5 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/mass_storage.gs6 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/gser.gs0 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/gser.gs1 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/gser.gs2 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/gser.gs3 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/gser.gs4 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/gser.gs5 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/gser.gs6 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/gser.gs7 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/ecm.gs0 0770 shell shell
-    mkdir /config/usb_gadget/g1/functions/mbim.gs0 0770 shell shell
 
-    symlink /config/usb_gadget/g1/idVendor /sys/class/android_usb/android0/idVendor
-    symlink /config/usb_gadget/g1/idProduct /sys/class/android_usb/android0/idProduct
-    write /config/usb_gadget/g1/idVendor 0x18D1
-    write /config/usb_gadget/g1/idProduct 0xD001
-
+    # stock 169, in stock's "on boot"; moved here so both properties are set
+    # before anything can trigger on them.
     setprop sys.usb.configfs 1
-    setprop sys.usb.controller "musb-hdrc.0.auto"
+    setprop sys.usb.controller musb-hdrc.0.auto
 
-on property:sys.usb.config=none
+# stock 179-180 + 298-300, merged: stock fires an "adb_enable" trigger on
+# ro.bootmode=recovery, and that trigger's only command sets sys.usb.config.
+# ro.bootmode=recovery is on the kernel cmdline here -- it is in the first-boot
+# property dump -- so this is the equivalent of what the vendor's own recovery
+# does to get ADB up.
+on property:ro.bootmode=recovery
+    setprop sys.usb.config adb
+
+# stock 171-175 area, the unbind path. TWRP writes "none" on both the MTP enable
+# and the MTP disable path (Enable_MTP: partitionmanager.cpp:2509 then :2516,
+# Disable_MTP: :2565 then :2586), so this runs twice per toggle. Shape is AOSP's
+# init.usb.configfs.rc:1-15.
+# Deliberately does NOT stop adbd. An earlier image did, on the theory that the
+# restart made the mtp,adb bind miss TWRP's one and only open(): Enable_MTP sets
+# "none" and then "mtp,adb" with nothing in between, and
+# mtp/ffs/mtp_MtpServer.cpp slept 800 ms (:63), opened once (:77) and on failure
+# logged only the errno and returned (:80) -- MTP dead for the rest of the
+# session, with "I:error sending message to remove storage 65537" later on
+# because the child that read the pipe had _exit()ed (twrpMtp.cpp:106, :109).
+# The fourth flash killed that theory: with adbd left running the bind won the
+# window -- the symlinks and the UDC write logged no failure and musb pulled D+ up
+# 3 ms later -- and the open still returned EBUSY, 1.82 s after that, next to the
+# kernel's own "timed out waiting for open mtp". f_mtp's open() waits for the
+# *host* to select the configuration that carries the MTP interface; no ordering
+# of these property writes can change what the PC does. patches/04 is what fixes
+# the give-up. These two lines stay out for a different reason: restarting adbd
+# mid-session would drop the ADB connection the logs are pulled over.
+on property:sys.usb.config=none && property:sys.usb.configfs=1
     write /config/usb_gadget/g1/UDC "none"
-    setprop sys.usb.ffs.ready 0
     write /config/usb_gadget/g1/bDeviceClass 0
     write /config/usb_gadget/g1/bDeviceSubClass 0
     write /config/usb_gadget/g1/bDeviceProtocol 0
-
-on property:sys.usb.config=mass_storage,adb
-    write /config/usb_gadget/g1/functions/mass_storage.gs6/lun.0/cdrom 0
-    write /config/usb_gadget/g1/functions/mass_storage.gs6/lun.0/ro 0
-    write /config/usb_gadget/g1/functions/mass_storage.gs6/lun.0/nofua 1
-
-    write /config/usb_gadget/g1/idVendor 0x18D1
-    write /config/usb_gadget/g1/idProduct 0xD001
-    write /config/usb_gadget/g1/bcdDevice 0x0404
-    write /config/usb_gadget/g1/bDeviceClass 0
-    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mass_storage_adb"
     rm /config/usb_gadget/g1/configs/b.1/f1
     rm /config/usb_gadget/g1/configs/b.1/f2
-    rm /config/usb_gadget/g1/configs/b.1/f3
-    rm /config/usb_gadget/g1/configs/b.1/f4
-    rm /config/usb_gadget/g1/configs/b.1/f5
-    rm /config/usb_gadget/g1/configs/b.1/f6
-    rm /config/usb_gadget/g1/configs/b.1/f7
-    rm /config/usb_gadget/g1/configs/b.1/f8
-    rm /config/usb_gadget/g1/configs/b.1/f9
-    rm /config/usb_gadget/g1/configs/b.1/f10
-    rm /config/usb_gadget/g1/configs/b.1/f11
+    setprop sys.usb.state ${sys.usb.config}
 
-    symlink /config/usb_gadget/g1/functions/mass_storage.gs6 /config/usb_gadget/g1/configs/b.1/f1
-    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f2
-    symlink /config/usb_gadget/g1/functions/gser.gs0 /config/usb_gadget/g1/configs/b.1/f3
-    symlink /config/usb_gadget/g1/functions/gser.gs1 /config/usb_gadget/g1/configs/b.1/f4
-    symlink /config/usb_gadget/g1/functions/gser.gs2 /config/usb_gadget/g1/configs/b.1/f5
-    symlink /config/usb_gadget/g1/functions/gser.gs3 /config/usb_gadget/g1/configs/b.1/f6
-    symlink /config/usb_gadget/g1/functions/gser.gs4 /config/usb_gadget/g1/configs/b.1/f7
-    symlink /config/usb_gadget/g1/functions/gser.gs5 /config/usb_gadget/g1/configs/b.1/f8
-    symlink /config/usb_gadget/g1/functions/gser.gs6 /config/usb_gadget/g1/configs/b.1/f9
-    symlink /config/usb_gadget/g1/functions/gser.gs7 /config/usb_gadget/g1/configs/b.1/f10
-    start adbd
-    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+# adbd dying resets the functionfs handshake; without this a restarted adbd
+# could leave sys.usb.ffs.ready stuck at 1 from the previous instance.
+on property:init.svc.adbd=stopped
+    setprop sys.usb.ffs.ready 0
 
-on property:sys.usb.config=mtp,adb
+on property:sys.usb.config=adb && property:sys.usb.configfs=1
     start adbd
-    write /config/usb_gadget/g1/idVendor 0x18D1
-    write /config/usb_gadget/g1/idProduct 0x4EE2
-    write /config/usb_gadget/g1/bcdDevice 0xffff
-    write /config/usb_gadget/g1/bDeviceClass 0
-    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mtp_adb"
-    rm /config/usb_gadget/g1/configs/b.1/f1
-    rm /config/usb_gadget/g1/configs/b.1/f2
-    rm /config/usb_gadget/g1/configs/b.1/f3
-    rm /config/usb_gadget/g1/configs/b.1/f4
-    rm /config/usb_gadget/g1/configs/b.1/f5
-    rm /config/usb_gadget/g1/configs/b.1/f6
-    rm /config/usb_gadget/g1/configs/b.1/f7
-    rm /config/usb_gadget/g1/configs/b.1/f8
-    rm /config/usb_gadget/g1/configs/b.1/f9
-    rm /config/usb_gadget/g1/configs/b.1/f10
-    rm /config/usb_gadget/g1/configs/b.1/f11
-    symlink /config/usb_gadget/g1/functions/mtp.gs0 /config/usb_gadget/g1/configs/b.1/f1
-    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f2
-    symlink /config/usb_gadget/g1/functions/gser.gs0 /config/usb_gadget/g1/configs/b.1/f3
-    symlink /config/usb_gadget/g1/functions/gser.gs1 /config/usb_gadget/g1/configs/b.1/f4
-    symlink /config/usb_gadget/g1/functions/gser.gs2 /config/usb_gadget/g1/configs/b.1/f5
-    symlink /config/usb_gadget/g1/functions/gser.gs3 /config/usb_gadget/g1/configs/b.1/f6
-    symlink /config/usb_gadget/g1/functions/gser.gs4 /config/usb_gadget/g1/configs/b.1/f7
-    symlink /config/usb_gadget/g1/functions/gser.gs5 /config/usb_gadget/g1/configs/b.1/f8
-    symlink /config/usb_gadget/g1/functions/gser.gs6 /config/usb_gadget/g1/configs/b.1/f9
-    symlink /config/usb_gadget/g1/functions/gser.gs7 /config/usb_gadget/g1/configs/b.1/f10
-    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
 
-on property:sys.usb.config=adb
-    start adbd
-    write /config/usb_gadget/g1/idVendor 0x18D1
-    write /config/usb_gadget/g1/idProduct 0xD001
-    write /config/usb_gadget/g1/bcdDevice 0x0404
-    write /config/usb_gadget/g1/bDeviceClass 0
+# stock 266-289, minus vser/gser. Stock's idProduct for this config is 0x5d06
+# (269) and it keeps idVendor 0x1782 (268), i.e. the SPRD recovery PID that a PC
+# with the Unisoc drivers already knows.
+on property:sys.usb.config=adb && property:sys.usb.configfs=1 && property:sys.usb.ffs.ready=1
+    write /config/usb_gadget/g1/UDC "none"
+    write /config/usb_gadget/g1/idVendor 0x1782
+    write /config/usb_gadget/g1/idProduct 0x5d06
     write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "adb"
     rm /config/usb_gadget/g1/configs/b.1/f1
     rm /config/usb_gadget/g1/configs/b.1/f2
-    rm /config/usb_gadget/g1/configs/b.1/f3
-    rm /config/usb_gadget/g1/configs/b.1/f4
-    rm /config/usb_gadget/g1/configs/b.1/f5
-    rm /config/usb_gadget/g1/configs/b.1/f6
-    rm /config/usb_gadget/g1/configs/b.1/f7
-    rm /config/usb_gadget/g1/configs/b.1/f8
-    rm /config/usb_gadget/g1/configs/b.1/f9
-    rm /config/usb_gadget/g1/configs/b.1/f10
-    rm /config/usb_gadget/g1/configs/b.1/f11
     symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f1
-    symlink /config/usb_gadget/g1/functions/gser.gs0 /config/usb_gadget/g1/configs/b.1/f2
-    symlink /config/usb_gadget/g1/functions/gser.gs1 /config/usb_gadget/g1/configs/b.1/f3
-    symlink /config/usb_gadget/g1/functions/gser.gs2 /config/usb_gadget/g1/configs/b.1/f4
-    symlink /config/usb_gadget/g1/functions/gser.gs3 /config/usb_gadget/g1/configs/b.1/f5
-    symlink /config/usb_gadget/g1/functions/gser.gs4 /config/usb_gadget/g1/configs/b.1/f6
-    symlink /config/usb_gadget/g1/functions/gser.gs5 /config/usb_gadget/g1/configs/b.1/f7
-    symlink /config/usb_gadget/g1/functions/gser.gs6 /config/usb_gadget/g1/configs/b.1/f8
-    symlink /config/usb_gadget/g1/functions/gser.gs7 /config/usb_gadget/g1/configs/b.1/f9
     write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state ${sys.usb.config}
+
+on property:sys.usb.config=mtp,adb && property:sys.usb.configfs=1
+    start adbd
+
+# 0x18D1:0x4EE2 is what TWRP itself asks for at this point: it reads usb.vendor
+# (default 18D1) and usb.product.mtpadb (default 4EE2) and tries to write them to
+# the legacy android0 node, which is read-only here. Writing the same pair
+# through configfs keeps that intent instead of silently dropping it. If the
+# mtp.gs0 symlink fails -- no f_mtp after all -- the config still binds with adb
+# as f2, so ADB survives and only MTP is lost.
+on property:sys.usb.config=mtp,adb && property:sys.usb.configfs=1 && property:sys.usb.ffs.ready=1
+    write /config/usb_gadget/g1/UDC "none"
+    write /config/usb_gadget/g1/idVendor 0x18D1
+    write /config/usb_gadget/g1/idProduct 0x4EE2
+    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mtp_adb"
+    rm /config/usb_gadget/g1/configs/b.1/f1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+    symlink /config/usb_gadget/g1/functions/mtp.gs0 /config/usb_gadget/g1/configs/b.1/f1
+    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state ${sys.usb.config}
