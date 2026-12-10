@@ -27,8 +27,7 @@ to the S108, which shares the Unisoc UWS6152 platform.
 - Theme adjustments for the 480x480 panel (`watch_mdpi`); screen blank on
   boot enabled.
 - Recovery image is padded to the 40 MiB partition and signed at build
-  time with the factory AVB blob/footer (`recovery/tools/post_build.sh`),
-  because the bootloader stays locked and only DL flashing is allowed.
+  time with the factory AVB blob/footer (`recovery/tools/post_build.sh`).
 - Dropped the MicroSD entry from `recovery.fstab` (the S108 has no SD slot).
 
 ## Compile
